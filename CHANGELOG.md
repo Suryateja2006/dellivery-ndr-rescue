@@ -775,35 +775,235 @@ Conversation Engine → TMS Client (rate limited) → TMS API → Database (outc
 
 ---
 
-## Next Steps
+## Milestone 3: Backend Setup & TMS Integration 🚧 IN PROGRESS
 
-**Milestone 3: Backend Setup & TMS Integration** (Upcoming)
-
-Will implement:
-1. FastAPI project structure (`backend/app/`)
-2. Database models and migrations
-3. TMS client with rate limiting
-4. Background polling job
-5. Webhook handler
-6. Unit tests for TMS integration
+**Status:** Backend foundation complete, TMS integration next  
+**Duration:** Started Dec 23, 2026  
+**Goal:** Complete backend core with database models, PII encryption, and project structure
 
 ---
 
-**Milestone 2: System Architecture & Database Design** (Upcoming)
+### What Was Delivered
 
-Will design:
-1. System architecture diagram (backend modules, frontend pages, integrations)
-2. Database schema (SQLAlchemy models for all entities)
-3. API contracts (REST endpoints, WebSocket events, evaluation endpoints)
-4. Conversation state machine (explicit state transitions)
-5. AI agent orchestration flow (LLM integration points vs deterministic logic)
+**Backend Project Structure:**
+1. **FastAPI application** - `backend/app/main.py` with lifecycle management
+2. **Configuration** - Environment-based settings with validation
+3. **Database layer** - SQLAlchemy async with 9 models
+4. **PII utilities** - Encryption (Fernet) and masking (token replacement)
+5. **API routers** - Placeholder endpoints for all routes
+6. **Background jobs** - APScheduler setup for polling and reminders
 
-**Estimated Duration:** 1 day
+**Complete File Structure:**
+```
+backend/
+├── app/
+│   ├── __init__.py              ✅ Application package
+│   ├── main.py                  ✅ FastAPI entry point
+│   ├── config.py                ✅ Settings management
+│   ├── database.py              ✅ SQLAlchemy async setup
+│   ├── models/                  ✅ 9 database models
+│   │   ├── __init__.py
+│   │   ├── customer.py          ✅ Customer with encrypted PII
+│   │   ├── shipment.py          ✅ Shipment (1:N with NDR)
+│   │   ├── ndr_event.py         ✅ NDR events
+│   │   ├── conversation.py      ✅ Conversation state machine
+│   │   ├── message.py           ✅ All messages
+│   │   ├── conversation_outcome.py ✅ TMS write tracking
+│   │   ├── timeline_event.py    ✅ Audit trail
+│   │   ├── processed_ndr.py     ✅ Deduplication
+│   │   └── idempotency_record.py ✅ TMS idempotency
+│   ├── routers/                 ✅ API endpoints (placeholders)
+│   │   ├── __init__.py
+│   │   ├── conversations.py
+│   │   ├── ndr.py
+│   │   ├── webhooks.py
+│   │   └── dashboard.py
+│   ├── utils/                   ✅ Utilities
+│   │   ├── __init__.py
+│   │   ├── pii_encryption.py    ✅ Fernet encryption
+│   │   ├── pii_masking.py       ✅ Token replacement
+│   │   └── phone_lookup.py      ✅ HMAC-SHA256 lookup
+│   └── jobs/                    ✅ Background jobs
+│       ├── __init__.py
+│       └── scheduler.py         ✅ APScheduler setup
+├── alembic/                     📁 Created (migrations pending)
+├── tests/                       📁 Created (tests pending)
+├── requirements.txt             ✅ Python dependencies
+├── .env.example                 ✅ Environment template
+├── .gitignore                   ✅ Python gitignore
+├── README.md                    ✅ Project documentation
+└── QUICKSTART.md                ✅ 5-minute setup guide
+```
 
-**Deliverables:**
-- `docs/architecture.md` — System design document with diagrams
-- `docs/database-schema.md` — SQLAlchemy schema with rationale
-- `docs/api-contracts.md` — Endpoint specifications
+---
+
+### Key Design Decisions
+
+#### 1. Database Models with PII Encryption
+
+**All PII fields encrypted at rest using Fernet:**
+- `customers.phone_encrypted`, `name_encrypted`
+- `shipments.address_line1_encrypted`, `address_city_encrypted`
+- `ndr_events.customer_name_encrypted`
+- `conversations.pii_token_map_encrypted`
+- `messages.text_encrypted`
+- `conversation_outcomes.parameters_encrypted`
+- `timeline_events.description_encrypted`
+
+**Phone Lookup:** HMAC-SHA256 for deterministic customer lookup without storing plaintext
+
+**Customer ID:** Random UUID (not derived from PII for privacy)
+
+---
+
+#### 2. PII Masking for LLM Calls
+
+**Strategy:** Replace PII with tokens before sending to OpenAI
+
+```python
+from app.utils import pii_masker
+
+# Before LLM
+text = "My phone is 9876543210"
+masked, token_map = pii_masker.mask_message(text)
+# masked: "My phone is <PHONE_TOKEN_1>"
+
+# After LLM response
+original = pii_masker.unmask_message(masked, token_map)
+```
+
+**Prevents:** PII exposure to third-party LLM providers
+
+---
+
+#### 3. Async Everything
+
+**SQLAlchemy Async ORM:**
+- `AsyncSession` for all database operations
+- `create_async_engine` for connection pooling
+- Async FastAPI endpoints with `async def`
+
+**Benefits:**
+- Handles concurrent requests efficiently
+- Non-blocking TMS API calls
+- Scales to 100+ concurrent WebSocket connections
+
+---
+
+#### 4. Configuration Management
+
+**Environment-based settings with Pydantic:**
+- Type-safe configuration
+- Validation on startup
+- Production safety checks
+
+**Safety Checks:**
+- Prevents production deployment with weak secrets
+- Disables evaluation endpoints in production
+- Validates all required keys
+
+---
+
+### Database Schema Highlights
+
+**9 Tables:**
+1. **customers** - Random UUID + encrypted PII + HMAC phone lookup
+2. **shipments** - 1:N with NDR events
+3. **ndr_events** - Links to conversation (1:1)
+4. **conversations** - State machine + PII token map
+5. **messages** - All messages (AI, customer, operator)
+6. **conversation_outcomes** - TMS write tracking (1:N per conversation)
+7. **timeline_events** - Complete audit trail
+8. **processed_ndrs** - Webhook/polling deduplication
+9. **idempotency_records** - TMS write deduplication
+
+**Key Features:**
+- UUID primary keys (non-guessable)
+- JSONB for flexible data
+- Indexes on query-heavy columns
+- Timezone-aware timestamps (UTC storage, IST display)
+- Enum types for state machines
+
+---
+
+### Next Steps (Remaining in Milestone 3)
+
+**Services Layer:**
+1. **TMSClient** - HTTP client with rate limiter (30 req/min)
+2. **NDRProcessor** - Webhook/polling deduplication and conversation creation
+3. **ConversationEngine** - State machine management (Milestone 4)
+4. **AIOrchestrator** - LLM integration (Milestone 4)
+
+**Background Jobs:**
+1. **Polling Job** - Poll TMS every 5 minutes for missed webhooks
+2. **Reminder Job** - Check for conversations needing reminders/escalation
+
+**Testing:**
+1. Unit tests for PII encryption/masking
+2. Unit tests for phone lookup
+3. Integration tests for TMS client
+4. Database model tests
+
+**Database Migrations:**
+1. Set up Alembic
+2. Generate initial migration
+3. Test migration up/down
+
+---
+
+### Development Status
+
+✅ **Completed:**
+- Project structure
+- Database models (all 9 tables)
+- PII encryption/masking utilities
+- Configuration management
+- API routers (placeholders)
+- Background job scheduler
+- Documentation (README + QUICKSTART)
+
+🚧 **In Progress:**
+- TMS client implementation
+- NDR processor service
+- Background jobs implementation
+
+⏳ **Pending:**
+- Alembic migrations
+- Unit tests
+- Integration tests
+
+---
+
+### Quick Start
+
+**Setup (5 minutes):**
+
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate  # Windows
+pip install -r requirements.txt
+copy .env.example .env  # Edit with your keys
+uvicorn app.main:app --reload
+```
+
+**Access API:**
+- Docs: http://localhost:8000/docs
+- Health: http://localhost:8000/health
+
+See `backend/QUICKSTART.md` for detailed setup guide.
+
+---
+
+### Technical Decisions Made
+
+1. **Async SQLAlchemy** - Better concurrency for FastAPI
+2. **Fernet encryption** - Simple, authenticated encryption for PII
+3. **HMAC-SHA256 lookup** - Deterministic customer lookup without storing plaintext
+4. **Token replacement masking** - Reversible PII masking for LLM calls
+5. **APScheduler** - Simple background job scheduler (can migrate to Celery later)
+6. **Pydantic settings** - Type-safe configuration with validation
+7. **UUID primary keys** - Non-guessable, secure identifiers
 
 ---
 

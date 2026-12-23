@@ -7,6 +7,8 @@ __pycache__/
 env/
 venv/
 ENV/
+env.bak/
+venv.bak/
 build/
 develop-eggs/
 dist/
@@ -19,22 +21,30 @@ parts/
 sdist/
 var/
 wheels/
+pip-wheel-metadata/
+share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+MANIFEST
+
+# Testing
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
-*.log
-
-# FastAPI / Uvicorn
-*.db
-*.sqlite
+.tox/
+.nox/
+*.cover
+*.py,cover
+.hypothesis/
 
 # Environment variables
 .env
 .env.local
-.env.*.local
+.env.test
+.env.production
+*.env
 
 # IDE
 .vscode/
@@ -44,23 +54,38 @@ htmlcov/
 *~
 .DS_Store
 
+# Logs
+logs/
+*.log
+pip-log.txt
+
 # Node.js (frontend)
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+.npm
+.yarn-integrity
 
 # Frontend build
 frontend/dist/
 frontend/build/
+.next/
+.nuxt/
+.cache/
+.parcel-cache/
 
 # Database
+*.db
+*.sqlite
 *.sqlite3
 postgres_data/
+pgdata/
 
 # Alembic
 alembic/versions/*.pyc
+alembic/__pycache__/
 
 # Docker
 docker-compose.override.yml
@@ -69,31 +94,29 @@ docker-compose.override.yml
 Thumbs.db
 .DS_Store
 
-# Logs
-logs/
-*.log
-
-# Testing
-.pytest_cache/
-.coverage
-htmlcov/
-.tox/
-
-# Jupyter Notebooks (if used for analysis)
+# Jupyter Notebooks
 .ipynb_checkpoints/
+*.ipynb
 
 # Temporary files
 tmp/
 temp/
 *.tmp
+*.temp
+*.bak
 
 # API Keys and Secrets
 *.pem
 *.key
 secrets/
 
-# Milestone tracking files (consolidated into CHANGELOG.md)
-MILESTONE1-SUMMARY.md
-MILESTONE1-CORRECTIONS.md
-REVIEW-ME.md
-TECH-STACK-UPDATE.md
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre
+.pyre/
+
+# pytype
+.pytype/
