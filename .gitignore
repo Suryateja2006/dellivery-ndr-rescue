@@ -120,3 +120,11 @@ dmypy.json
 
 # pytype
 .pytype/
+
+# Milestone status files (don't push)
+MILESTONE-3-STATUS.md
+MILESTONE-3-COMPLETE.md
+M3-SUMMARY.md
+BUILD-SUMMARY.md
+NEXT-STEPS.md
+COMPLETION-REPORT.md
