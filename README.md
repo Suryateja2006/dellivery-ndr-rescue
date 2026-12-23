@@ -167,7 +167,7 @@ IndiaAiOpen/
 ## Development Milestones
 
 - [x] **Milestone 1:** Discovery & Requirements Analysis
-- [ ] **Milestone 2:** System Architecture & Database Design
+- [x] **Milestone 2:** System Architecture & Database Design
 - [ ] **Milestone 3:** Backend Setup & TMS Integration
 - [ ] **Milestone 4:** Conversation Engine & AI Orchestration
 - [ ] **Milestone 5:** TMS Write-back & Timeline

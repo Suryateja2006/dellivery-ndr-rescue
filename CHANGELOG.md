@@ -381,7 +381,413 @@ class Conversation(Base):
 
 ---
 
+## Milestone 2: System Architecture & Database Design ✅ COMPLETE (WITH CORRECTIONS)
+
+**Status:** Complete with comprehensive architecture review corrections applied  
+**Duration:** Architecture design phase + architecture review  
+**Deliverables:** 3 technical design documents + 1 architecture review document
+
+---
+
+### Architecture Review Summary
+
+**7 Critical Issues Identified and Corrected:**
+
+1. ✅ **Polling Strategy Reconciliation** — Confirmed 5-minute only, documented rate budget
+2. ✅ **Database Design** — Added `customers` table, removed `opt_outs`, encrypted PII fields
+3. ✅ **Messaging Architecture** — Added `MessagingProvider` abstraction (WebSocket/WhatsApp/Mock)
+4. ✅ **State Machine Completeness** — Full transition matrix, validation rules, side effects
+5. ✅ **PII Security** — Fernet encryption, PIIMasker, log sanitization, 90-day retention
+6. ✅ **Performance Claims** — Changed to targets with assumptions, added measurement plans
+7. ✅ **API Consistency** — Corrected to 11 REST + 1 WebSocket, 7 events, removed redundancy
+
+**Review Document:** `docs/architecture-review.md` — Complete analysis of all issues with rationale
+
+---
+
+### What Was Delivered
+
+**Architecture Documentation:**
+1. **docs/architecture.md** — System architecture design (CORRECTED)
+   - High-level component diagram
+   - Module responsibilities and boundaries
+   - **NEW:** MessagingProvider abstraction layer
+   - Data flow diagrams (3 flows documented)
+   - **CORRECTED:** Security with encryption, masking, retention
+   - Scalability considerations
+
+2. **docs/database-schema.md** — Complete database schema (CORRECTED)
+   - **CORRECTED:** 9 tables (customers added, opt_outs removed)
+   - SQLAlchemy models with encrypted PII
+   - Entity relationship diagram
+   - Indexes and constraints
+   - Sample queries
+
+3. **docs/api-contracts.md** — API specifications (CORRECTED)
+   - **CORRECTED:** 11 REST + 1 WebSocket endpoints
+   - 7 WebSocket events
+   - Pydantic request/response schemas
+   - Error handling
+
+4. **docs/architecture-review.md** — Architecture review ✅ NEW
+   - 7 issues with corrections
+   - Detailed rationale
+   - Implementation notes
+
+---
+
+### Key Corrections Applied
+
+#### Database Changes
+- **ADDED:** `customers` table (id, phone_encrypted, phone_hash, opted_out, preferred_language)
+- **REMOVED:** `opt_outs` table (replaced by customers.opted_out boolean)
+- **CHANGED:** `shipments.customer_id` FK to customers
+- **CHANGED:** `conversations.pii_token_map` → `pii_token_map_encrypted` (Fernet encrypted)
+
+#### Security Enhancements
+- **ADDED:** Fernet encryption for all PII (`PIIEncryption` service)
+- **ADDED:** `PIIMasker` service for LLM calls
+- **ADDED:** `PIISafeFormatter` for logging
+- **ADDED:** 90-day retention policy with automated cleanup job
+
+#### Architecture Additions
+- **ADDED:** `MessagingProvider` abstraction
+- **ADDED:** Complete state machine transition matrix
+- **ADDED:** Performance measurement plans
+- **ADDED:** Load testing requirements
+
+#### API Corrections
+- **REMOVED:** `/api/conversations/:id/messages` (redundant)
+- **CORRECTED:** Endpoint count documentation (11 REST + 1 WebSocket)
+
+---
+
+### Key Design Decisions
+
+#### 1. Modular Monolith Architecture
+
+**Layers:**
+- **API Layer (Routers):** Route handlers, request validation
+- **Service Layer:** Business logic, orchestration
+- **Data Access Layer:** SQLAlchemy ORM models
+- **Background Jobs:** Polling, reminders (APScheduler)
+
+**Why not microservices?**
+- Pilot scale doesn't warrant complexity of distributed systems
+- Single database transaction guarantees (conversation state consistency)
+- Easier to develop, test, and deploy
+- Can split into microservices post-pilot if needed
+
+---
+
+#### 2. Database Design Highlights
+
+**9 Tables:**
+1. `shipments` — NDR shipment data from TMS
+2. `conversations` — Conversation state and metadata
+3. `messages` — All messages (AI, customer, operator)
+4. `conversation_outcomes` — Final resolution data
+5. `timeline_events` — Complete audit trail
+6. `processed_ndrs` — Deduplication tracking
+7. `opt_outs` — Customer opt-out registry
+8. `idempotency_records` — TMS write deduplication
+9. `brand_configs` — Brand-specific policies (future)
+
+**Key Features:**
+- UUID primary keys (avoid sequential guessing)
+- JSONB columns for flexible data (`items`, `event_data`, `parameters`)
+- Explicit indexes on query-heavy columns
+- Foreign keys with CASCADE delete
+- Timestamps on all tables
+
+**Performance Optimizations:**
+- Composite indexes: `(status, updated_at)`, `(awb, created_at)`
+- Covering indexes for dashboard queries
+- Partitioning plan for `messages` table (future)
+
+---
+
+#### 3. API Design Principles
+
+**REST Endpoints:**
+- Resource-based URLs (`/api/conversations/:id`)
+- Standard HTTP methods (GET, POST, PUT, DELETE)
+- Pagination for list endpoints
+- Filtering via query parameters
+
+**WebSocket Events:**
+- Real-time bidirectional communication
+- Event-based messaging (`ai_message`, `status_update`, etc.)
+- Automatic reconnection support
+
+**Evaluation Endpoints:**
+- Special endpoints for automated testing
+- Synchronous message processing
+- Bypasses opt-out checks (test mode only)
+
+---
+
+#### 4. Security Architecture
+
+**PII Masking:**
+```
+Before LLM: "My phone is 9876543210" 
+After masking: "My phone is <PHONE_TOKEN_1>"
+Token map stored in database, replaced before TMS write
+```
+
+**Authentication:**
+- Operations Dashboard: Bearer token (API key in env var)
+- Customer Chat: No auth (open access via AWB)
+- Evaluation: Enabled only when `ENABLE_EVAL_ENDPOINTS=true`
+
+**Rate Limiting:**
+- TMS API: 30 req/min (global rate limiter)
+- Customer API: 100 req/min per IP
+- WebSocket: 20 messages/min per connection
+
+**Input Validation:**
+- Pydantic schemas for all endpoints
+- SQL injection protection via ORM
+- HTML/JS sanitization for customer messages
+
+---
+
+#### 5. Data Flow Architecture
+
+**Flow 1: Webhook → Conversation Start**
+```
+TMS → Webhook Handler → NDR Processor → AI Orchestrator → Database
+```
+
+**Flow 2: Customer Message → AI Response**
+```
+WebSocket → Conversation Engine → AI Orchestrator → Validator → Database → WebSocket
+```
+
+**Flow 3: Confirmation → TMS Write**
+```
+Conversation Engine → TMS Client (rate limited) → TMS API → Database (outcome + timeline)
+```
+
+**Key Insight:** Separation between LLM calls (NLU/generation) and deterministic logic (validation, TMS writes)
+
+---
+
+#### 6. Scalability Design
+
+**Current Capacity:**
+- 2,000 NDRs/day
+- ~1,400 active conversations/day
+- 100 concurrent WebSocket connections
+- 40 concurrent operations users
+
+**Scaling Strategy (Future):**
+- **Horizontal:** Multiple FastAPI instances behind load balancer
+- **Database:** Read replicas for dashboard queries
+- **Background Jobs:** Celery with Redis broker
+- **WebSocket:** Redis Pub/Sub for broadcasting
+
+**Bottleneck:** TMS API rate limit (30 req/min) is the hard constraint
+
+---
+
+### Component Responsibilities
+
+**Service Layer:**
+
+1. **ConversationEngine** — Manages state machine, coordinates AI responses
+2. **AIOrchestrator** — LLM integration (language detection, intent, extraction, generation)
+3. **TMSClient** — TMS API integration with rate limiting and idempotency
+4. **NDRProcessor** — NDR event deduplication and conversation creation
+5. **Validator** — Deterministic validation (dates, pincodes, slots)
+
+**Background Jobs:**
+
+1. **Polling Job** — Every 5 minutes, catches missed webhooks
+2. **Reminder Checker** — Every 5 minutes, sends reminders and escalates
+
+**Middleware:**
+
+1. **RateLimiter** — Global TMS API rate limiting (30 req/min)
+
+---
+
+### Technology Stack Finalized
+
+**Backend:**
+- Python 3.11+
+- FastAPI (async-native web framework)
+- SQLAlchemy (ORM)
+- Alembic (database migrations)
+- PostgreSQL (database)
+- httpx (async HTTP client for TMS API)
+- APScheduler (background jobs)
+- Pydantic (data validation)
+
+**Frontend:**
+- React + Vite
+- JavaScript (JSX)
+- Tailwind CSS
+- Axios (HTTP client)
+- WebSocket client (native or library)
+
+**AI:**
+- OpenAI GPT-4o (recommended)
+- Provider-agnostic design (can swap to Anthropic Claude, etc.)
+
+**Infrastructure:**
+- Docker + Docker Compose
+- PostgreSQL container
+- Environment-based configuration
+
+---
+
+### Database Schema Highlights
+
+**Conversation State Tracking:**
+- `status` enum: ACTIVE, WAITING_FOR_REPLY, REMINDER_SENT, ESCALATED, RESOLVED, CLOSED, HUMAN_TAKEOVER
+- `validation_attempts` counter (max 2 re-asks)
+- `redirect_count` counter (max 2 off-topic redirects)
+
+**Idempotency Protection:**
+- `idempotency_records` table stores TMS write operations
+- `idempotency_key` (UUID) used as primary key
+- Check table before retry on network timeout
+
+**Timeline Audit Trail:**
+- Every significant event logged in `timeline_events` table
+- Event types: ndr_received, conversation_started, customer_message, ai_response, tms_write, escalated, human_takeover, conversation_closed
+- Complete audit trail for compliance and debugging
+
+**Opt-Out Enforcement:**
+- `opt_outs` table with `phone` as primary key
+- Check before starting any new conversation
+- Permanent opt-out (no time-based expiry)
+
+---
+
+### API Endpoints Summary
+
+**Conversation Management (5 endpoints):**
+- POST /api/conversations — Start conversation
+- GET /api/conversations/:id — Get conversation details
+- POST /api/conversations/:id/takeover — Human takeover
+- POST /api/conversations/:id/release — Release takeover
+
+**NDR Management (2 endpoints):**
+- GET /api/ndr — List NDRs with filters
+- GET /api/ndr/:awb — Get NDR details
+
+**Dashboard (2 endpoints):**
+- GET /api/dashboard/metrics — KPIs
+- GET /api/dashboard/timeline/:awb — Shipment timeline
+
+**Webhooks (1 endpoint):**
+- POST /webhooks/ndr — TMS webhook handler
+
+**Evaluation (2 endpoints):**
+- POST /api/eval/conversations — Start eval conversation
+- POST /api/eval/conversations/:id/messages — Send eval message
+
+**WebSocket (1 connection):**
+- WS /ws/chat/:conversation_id — Real-time chat
+
+---
+
+### WebSocket Events
+
+**Client → Server:**
+- `customer_message` — Send message
+- `typing` — Typing indicator
+
+**Server → Client:**
+- `ai_message` — AI response
+- `operator_message` — Human response
+- `status_update` — Conversation status change
+- `conversation_closed` — Conversation ended
+- `error` — Error occurred
+
+---
+
+### Validation & Error Handling
+
+**Pydantic Schemas:**
+- All request/response models defined
+- Automatic validation by FastAPI
+- Type hints for IDE support
+
+**Error Response Format:**
+```json
+{
+  "detail": "Human-readable message",
+  "code": "ERROR_CODE",
+  "field": "field_name"
+}
+```
+
+**HTTP Status Codes:**
+- 200 OK, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 429 Too Many Requests, 500 Internal Server Error
+
+---
+
+### Open Questions Resolved
+
+**Q1: How to handle concurrent WebSocket connections?**
+**A:** FastAPI native WebSocket support, one connection per conversation. Use connection manager to track active connections.
+
+**Q2: How to ensure message ordering?**
+**A:** Database `created_at` timestamp with index. Messages retrieved in chronological order.
+
+**Q3: How to handle TMS rate limit across multiple API instances?**
+**A:** For pilot: single instance. For production: Redis-based distributed rate limiter.
+
+**Q4: How to reconcile uncertain TMS writes?**
+**A:** Check `idempotency_records` table. If no record, poll `GET /v1/shipments/{awb}` to verify state before retry.
+
+**Q5: How to implement human takeover without race conditions?**
+**A:** Database-level unique constraint on `taken_over_by` + status check. First operator wins, others get 403 error.
+
+---
+
+### Documentation Generated
+
+**FastAPI Auto-Documentation:**
+- Swagger UI: `http://localhost:8000/docs` (interactive API testing)
+- ReDoc: `http://localhost:8000/redoc` (clean documentation view)
+- OpenAPI JSON: `http://localhost:8000/openapi.json` (machine-readable spec)
+
+---
+
+### Next Steps (Milestone 3)
+
+**Backend Implementation:**
+1. Set up FastAPI project structure
+2. Implement SQLAlchemy models
+3. Create Alembic migrations
+4. Implement TMS client with rate limiter
+5. Implement conversation engine
+6. Implement AI orchestrator
+7. Implement background jobs
+8. Write unit tests
+
+**Estimated Duration:** 2-3 days
+
+---
+
 ## Next Steps
+
+**Milestone 3: Backend Setup & TMS Integration** (Upcoming)
+
+Will implement:
+1. FastAPI project structure (`backend/app/`)
+2. Database models and migrations
+3. TMS client with rate limiting
+4. Background polling job
+5. Webhook handler
+6. Unit tests for TMS integration
+
+---
 
 **Milestone 2: System Architecture & Database Design** (Upcoming)
 
